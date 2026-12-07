@@ -18,7 +18,8 @@ import { cn } from '@/lib/utils';
 import { doorUserTasksService } from '@/services/doorUserTasksService';
 import { getActiveWeekKey } from '@/utils/weekUtils';
 import {
-  PAGE_H, PAGE_W, PEN_COLORS, MAX_LAYERS, newLayer, newPage, renderPage, uid, eraseStrokes, eraseArea,
+  PAGE_W, PEN_COLORS, MAX_LAYERS, newLayer, newPage, renderPage, uid, eraseStrokes, eraseArea,
+  pageH, PAGE_MAX_H, growTargetFor, PAPER_BG,
   lassoSelect, bounds, transformStrokes, type NotebookTool, type Page, type PaperColor, type PaperPattern,
   type PenTool, type Point, type Stroke,
 } from '@/lib/notebook/model';
@@ -51,11 +52,17 @@ const clone = (p: Page[]) => JSON.parse(JSON.stringify(p)) as Page[];
 
 function PageThumb({ page, active, index, onClick }: { page: Page; active: boolean; index: number; onClick: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const h = pageH(page);
   useEffect(() => {
     const c = ref.current; if (!c) return;
-    const ctx = c.getContext('2d')!; ctx.setTransform(c.width / PAGE_W, 0, 0, c.height / PAGE_H, 0, 0);
+    const ctx = c.getContext('2d')!;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = PAPER_BG[page.paper]; ctx.fillRect(0, 0, c.width, c.height);
+    const k = Math.min(c.width / PAGE_W, c.height / h);
+    ctx.translate((c.width - PAGE_W * k) / 2, (c.height - h * k) / 2);
+    ctx.scale(k, k);
     renderPage(ctx, page);
-  }, [page]);
+  }, [page, h]);
   return (
     <button onClick={onClick} className={cn('relative shrink-0 rounded-md border-2 overflow-hidden', active ? 'border-primary' : 'border-border')}>
       <canvas ref={ref} width={90} height={120} className="block w-[72px] h-[96px]" />
@@ -102,6 +109,29 @@ const NotebookPage: React.FC = () => {
 
   const page = pages[pi] ?? pages[0];
   const layer = page.layers[page.activeLayer] ?? page.layers[0];
+  const pageHeight = pageH(page);
+
+  // ---------- infinite downward page ----------
+  const growRef = useRef(0);
+  useEffect(() => { growRef.current = pageH(page); }, [page]);
+
+  const growFor = (y: number) => {
+    const target = growTargetFor(y);
+    if (target <= growRef.current) return;
+    growRef.current = target;
+    setPages((cur) => {
+      const next = clone(cur); const pg = next[pi];
+      if (pageH(pg) >= target) return cur;
+      pg.h = target; return next;
+    });
+    setSaveState('dirty');
+  };
+
+  const onScroll = (e: React.UIEvent<HTMLElement>) => {
+    if (tool === 'pan') return;
+    const el = e.currentTarget;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120) growFor(pageH(page) - 100);
+  };
 
   // ---------- load ----------
   useEffect(() => {
@@ -172,7 +202,7 @@ const NotebookPage: React.FC = () => {
   const toPage = (e: React.PointerEvent): Point => {
     const r = canvasRef.current!.getBoundingClientRect();
     const pr = e.pointerType === 'pen' ? (e.pressure || 0.5) : 0.5;
-    return [((e.clientX - r.left) / r.width) * PAGE_W, ((e.clientY - r.top) / r.height) * PAGE_H, pr];
+    return [((e.clientX - r.left) / r.width) * PAGE_W, ((e.clientY - r.top) / r.height) * pageH(page), pr];
   };
   const ignore = (e: React.PointerEvent) => tool === 'pan' || (penOnly && e.pointerType === 'touch');
 
@@ -194,6 +224,7 @@ const NotebookPage: React.FC = () => {
     if (tool === 'eraser' || tool === 'eraser-area') {
       drag.current = { mode: 'erase', snap: clone(pages) }; eraseAt(p); return;
     }
+    if (p[1] > pageH(page) - 200) growFor(p[1]);
     liveStroke.current = { id: uid(), tool: tool as PenTool, color, size, points: [p] };
     drag.current = { mode: 'draw' }; schedule();
   };
@@ -208,7 +239,14 @@ const NotebookPage: React.FC = () => {
     const events = (e.nativeEvent as PointerEvent).getCoalescedEvents?.() ?? [e.nativeEvent];
     if (d.mode === 'draw' && liveStroke.current) {
       const r = canvasRef.current!.getBoundingClientRect();
-      events.forEach((ev) => liveStroke.current!.points.push([((ev.clientX - r.left) / r.width) * PAGE_W, ((ev.clientY - r.top) / r.height) * PAGE_H, ev.pointerType === 'pen' ? (ev.pressure || 0.5) : 0.5]));
+      const hh = pageH(page);
+      let maxY = 0;
+      events.forEach((ev) => {
+        const y = ((ev.clientY - r.top) / r.height) * hh;
+        maxY = Math.max(maxY, y);
+        liveStroke.current!.points.push([((ev.clientX - r.left) / r.width) * PAGE_W, y, ev.pointerType === 'pen' ? (ev.pressure || 0.5) : 0.5]);
+      });
+      if (maxY > hh - 200) growFor(maxY);
       schedule(); return;
     }
     const p = toPage(e);
@@ -279,14 +317,14 @@ const NotebookPage: React.FC = () => {
   }, [saveState]);
 
   const pageImage = (pg: Page, scale = 1, type = 'image/png') => {
-    const c = document.createElement('canvas'); c.width = PAGE_W * scale; c.height = PAGE_H * scale;
+    const c = document.createElement('canvas'); c.width = PAGE_W * scale; c.height = pageH(pg) * scale;
     const ctx = c.getContext('2d')!; ctx.scale(scale, scale); renderPage(ctx, pg); return c.toDataURL(type, 0.85);
   };
   const download = (url: string, name: string) => { const a = document.createElement('a'); a.href = url; a.download = name; a.click(); };
   const exportPng = () => download(pageImage(page), `${title}-p${pi + 1}.png`);
   const exportPdf = () => {
-    const pdf = new jsPDF({ unit: 'px', format: [PAGE_W / 2, PAGE_H / 2] });
-    pages.forEach((pg, i) => { if (i) pdf.addPage([PAGE_W / 2, PAGE_H / 2]); pdf.addImage(pageImage(pg, 0.75, 'image/jpeg'), 'JPEG', 0, 0, PAGE_W / 2, PAGE_H / 2); });
+    const pdf = new jsPDF({ unit: 'px', format: [PAGE_W / 2, pageH(pages[0]) / 2] });
+    pages.forEach((pg, i) => { const hh = pageH(pg) / 2; if (i) pdf.addPage([PAGE_W / 2, hh]); pdf.addImage(pageImage(pg, 0.75, 'image/jpeg'), 'JPEG', 0, 0, PAGE_W / 2, hh); });
     pdf.save(`${title}.pdf`);
   };
 
@@ -397,7 +435,7 @@ const NotebookPage: React.FC = () => {
         )}
 
         {/* Page area */}
-        <main className="flex-1 overflow-auto pb-24 md:pb-6" style={{ touchAction: 'pan-x pan-y pinch-zoom' }}>
+        <main className="flex-1 overflow-auto pb-24 md:pb-6" style={{ touchAction: 'pan-x pan-y pinch-zoom' }} onScroll={onScroll}>
           {!focus && (
             <div className="sticky top-0 z-[5] flex flex-wrap items-center justify-center gap-2 py-2 px-2 bg-muted/80 backdrop-blur">
               {PEN_COLORS.map((c) => (
@@ -414,7 +452,7 @@ const NotebookPage: React.FC = () => {
               <ToolBtn label="Micșorează" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.25).toFixed(2)))}><ZoomOut className="h-4 w-4" /></ToolBtn>
               <span className="text-xs w-10 text-center">{Math.round(zoom * 100)}%</span>
               <ToolBtn label="Mărește" onClick={() => setZoom((z) => Math.min(3, +(z + 0.25).toFixed(2)))}><ZoomIn className="h-4 w-4" /></ToolBtn>
-              <label className="flex items-center gap-1.5 text-xs ml-1 cursor-pointer select-none">
+              <label className="flex items-center gap-1.5 text-xs ml-1 cursor-pointer select-none" title="Bifat: degetul derulează pagina, stylus-ul scrie. Debifat: scrii și cu degetul.">
                 <input type="checkbox" checked={penOnly} onChange={(e) => setPenOnly(e.target.checked)} /> Doar stylus
               </label>
             </div>
@@ -436,12 +474,16 @@ const NotebookPage: React.FC = () => {
             {loading ? (
               <div className="aspect-[3/4] flex items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
             ) : (
-              <canvas ref={canvasRef} width={PAGE_W} height={PAGE_H} aria-label="Pagină caiet"
+              <canvas ref={canvasRef} width={PAGE_W} height={pageHeight} aria-label="Pagină caiet"
                 className="block w-full h-auto rounded-sm shadow-xl bg-background"
                 style={{ touchAction: tool === 'pan' || penOnly ? 'pan-x pan-y pinch-zoom' : 'none', cursor: tool === 'pan' ? 'grab' : 'crosshair' }}
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
             )}
-            <p className="text-center text-xs text-muted-foreground mt-2">Pagina {pi + 1} din {pages.length}</p>
+            <p className="text-center text-xs text-muted-foreground mt-2">
+              Pagina {pi + 1} din {pages.length}
+              <span className="hidden sm:inline"> · </span>
+              <span className="block sm:inline">{pageHeight >= PAGE_MAX_H ? 'pagina a ajuns la limită — adaugă o pagină nouă' : 'scrie spre jos și pagina se prelungește singură'}</span>
+            </p>
           </div>
         </main>
 
@@ -456,6 +498,9 @@ const NotebookPage: React.FC = () => {
                   <Button size="icon" variant="outline" aria-label="Mută jos" onClick={() => movePage(1)}><ChevronDown className="h-4 w-4" /></Button>
                   <Button size="icon" variant="outline" aria-label="Șterge pagina" onClick={deletePage} disabled={pages.length < 2}><Trash2 className="h-4 w-4" /></Button>
                 </div>
+                <Button size="sm" variant="outline" className="w-full gap-1" onClick={() => growFor(pageH(page) - 100)} disabled={pageH(page) >= PAGE_MAX_H}>
+                  <ChevronDown className="h-4 w-4" />Extinde pagina
+                </Button>
                 <div className="grid grid-cols-3 gap-2">
                   {pages.map((pg, i) => <PageThumb key={pg.id} page={pg} index={i} active={i === pi} onClick={() => { setPi(i); setSelected([]); }} />)}
                 </div>
