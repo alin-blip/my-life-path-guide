@@ -65,7 +65,6 @@ export default function BeliefSelfCare() {
           food_clean: today.food_clean,
           tech_break_done: today.tech_break_done,
           notes: today.notes,
-          score: scoreVal,
         }, { onConflict: "user_id,log_date" });
       if (error) throw error;
       window.dispatchEvent(new CustomEvent('selfCare:refresh'));

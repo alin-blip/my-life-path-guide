@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test';
-import { eraseStrokes, eraseArea, lassoSelect, type Stroke } from './model';
+import { eraseStrokes, eraseArea, lassoSelect, type Stroke } from '../src/lib/notebook/model';
 
 const line = (id: string, y: number): Stroke => ({ id, tool: 'ballpoint', color: '#000', size: 4, points: Array.from({ length: 11 }, (_, i) => [i * 10, y, 0.5]) });
 
