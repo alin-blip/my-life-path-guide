@@ -1073,6 +1073,34 @@ export type Database = {
         }
         Relationships: []
       }
+      canvas_notebooks: {
+        Row: {
+          created_at: string
+          id: string
+          pages: NonNullable<Json>
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          pages?: NonNullable<Json>
+          title?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          pages?: NonNullable<Json>
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       canvas_projects: {
         Row: {
           canvas_data: Json | null

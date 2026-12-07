@@ -25,6 +25,7 @@ export const FREE_TIER_ROUTES: string[] = [
   '/game-objectives',
   '/game',
   '/vibe-canvas',
+  '/vibe-canvas/board',
   '/warriors-way',
   '/programs',
   '/messages',

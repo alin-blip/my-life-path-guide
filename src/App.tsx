@@ -54,6 +54,7 @@ const Progres = lazy(() => import("./pages/Progres"));
 const VoiceAnalysis = lazy(() => import("./pages/VoiceAnalysis"));
 const Lifebook = lazy(() => import("./pages/Lifebook"));
 const VibeCanvasPage = lazy(() => import("./pages/VibeCanvasPage"));
+const NotebookPage = lazy(() => import("./pages/NotebookPage"));
 const About = lazy(() => import("./pages/About"));
 const DailyTimeline = lazy(() => import("./pages/DailyTimeline"));
 const Biz4Report = lazy(() => import("./pages/Biz4Report"));
@@ -532,6 +533,11 @@ const App = () => (
                     } />
                     <Route path="/brotherhood" element={<Navigate to="/programs?tab=community" replace />} />
                     <Route path="/vibe-canvas" element={
+                      <ProtectedRoute>
+                        <NotebookPage />
+                      </ProtectedRoute>
+                    } />
+                    <Route path="/vibe-canvas/board" element={
                       <ProtectedRoute>
                         <VibeCanvasPage />
                       </ProtectedRoute>
