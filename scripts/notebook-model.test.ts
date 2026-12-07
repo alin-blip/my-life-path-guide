@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'bun:test';
 import {
-  eraseStrokes, eraseArea, lassoSelect, drawPaper, pageH, growTargetFor, newPage,
+  eraseStrokes, eraseArea, lassoSelect, drawPaper, pageH, growTargetFor, nextHeightFor, newPage,
   PAGE_H, PAGE_MAX_H, PAGE_GROW_STEP, type PaperPattern, type Stroke,
 } from '../src/lib/notebook/model';
 
@@ -54,5 +54,12 @@ describe('infinite downward page', () => {
     expect(linesBelow(PAGE_H, 'lined')).toBe(0);
     expect(linesBelow(PAGE_H + PAGE_GROW_STEP, 'lined')).toBeGreaterThan(0);
     expect(linesBelow(PAGE_H + PAGE_GROW_STEP, 'grid')).toBeGreaterThan(0);
+  });
+  it('a page stays fixed while infinite mode is off', () => {
+    expect(nextHeightFor(PAGE_H, PAGE_H - 10, false)).toBe(PAGE_H);
+  });
+  it('a page extends downward only with infinite mode on', () => {
+    expect(nextHeightFor(PAGE_H, PAGE_H - 10, true)).toBeGreaterThan(PAGE_H);
+    expect(nextHeightFor(PAGE_H + PAGE_GROW_STEP, 100, true)).toBe(PAGE_H + PAGE_GROW_STEP);
   });
 });

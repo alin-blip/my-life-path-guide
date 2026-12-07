@@ -23,6 +23,10 @@ export const pageH = (p: Page) => Math.min(PAGE_MAX_H, Math.max(PAGE_H, p.h ?? P
 /** Height a page needs so writing at `y` stays comfortably inside it. */
 export const growTargetFor = (y: number) => Math.min(PAGE_MAX_H, Math.ceil((y + 400) / PAGE_GROW_STEP) * PAGE_GROW_STEP);
 
+/** Height after a writing gesture: the page stays fixed unless infinite mode is on. */
+export const nextHeightFor = (current: number, y: number, enabled: boolean) =>
+  enabled ? Math.max(current, growTargetFor(y)) : current;
+
 export const PEN_COLORS = ['#111111', '#6b6b6b', '#ffffff', '#2563eb', '#dc2626', '#16a34a', '#f59e0b', '#db2777'];
 
 export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2));

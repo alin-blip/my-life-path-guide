@@ -19,7 +19,7 @@ import { doorUserTasksService } from '@/services/doorUserTasksService';
 import { getActiveWeekKey } from '@/utils/weekUtils';
 import {
   PAGE_W, PEN_COLORS, MAX_LAYERS, newLayer, newPage, renderPage, uid, eraseStrokes, eraseArea,
-  pageH, PAGE_MAX_H, growTargetFor, PAPER_BG,
+  pageH, PAGE_MAX_H, nextHeightFor, PAPER_BG,
   lassoSelect, bounds, transformStrokes, type NotebookTool, type Page, type PaperColor, type PaperPattern,
   type PenTool, type Point, type Stroke,
 } from '@/lib/notebook/model';
@@ -91,6 +91,8 @@ const NotebookPage: React.FC = () => {
   const [focus, setFocus] = useState(false);
   const [panel, setPanel] = useState<'pages' | 'layers' | 'paper' | null>(null);
   const [penOnly, setPenOnly] = useState(false);
+  /** Extra: pages keep extending downward while writing. Off = the fixed page as before. */
+  const [infinite, setInfinite] = useState(() => typeof window !== 'undefined' && localStorage.getItem('vibe-canvas-infinite') === '1');
 
   const [undo, setUndo] = useState<Page[][]>([]);
   const [redo, setRedo] = useState<Page[][]>([]);
@@ -114,9 +116,10 @@ const NotebookPage: React.FC = () => {
   // ---------- infinite downward page ----------
   const growRef = useRef(0);
   useEffect(() => { growRef.current = pageH(page); }, [page]);
+  useEffect(() => { try { localStorage.setItem('vibe-canvas-infinite', infinite ? '1' : '0'); } catch { /* storage unavailable */ } }, [infinite]);
 
   const growFor = (y: number) => {
-    const target = growTargetFor(y);
+    const target = nextHeightFor(growRef.current, y, infinite);
     if (target <= growRef.current) return;
     growRef.current = target;
     setPages((cur) => {
@@ -128,7 +131,7 @@ const NotebookPage: React.FC = () => {
   };
 
   const onScroll = (e: React.UIEvent<HTMLElement>) => {
-    if (tool === 'pan') return;
+    if (!infinite || tool === 'pan') return;
     const el = e.currentTarget;
     if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120) growFor(pageH(page) - 100);
   };
@@ -455,6 +458,9 @@ const NotebookPage: React.FC = () => {
               <label className="flex items-center gap-1.5 text-xs ml-1 cursor-pointer select-none" title="Bifat: degetul derulează pagina, stylus-ul scrie. Debifat: scrii și cu degetul.">
                 <input type="checkbox" checked={penOnly} onChange={(e) => setPenOnly(e.target.checked)} /> Doar stylus
               </label>
+              <label className="flex items-center gap-1.5 text-xs ml-1 cursor-pointer select-none" title="Bifat: pagina se prelungește singură când scrii spre jos. Debifat: pagina rămâne fixă, ca înainte.">
+                <input type="checkbox" checked={infinite} onChange={(e) => setInfinite(e.target.checked)} /> Pagină infinită
+              </label>
             </div>
           )}
 
@@ -481,8 +487,12 @@ const NotebookPage: React.FC = () => {
             )}
             <p className="text-center text-xs text-muted-foreground mt-2">
               Pagina {pi + 1} din {pages.length}
-              <span className="hidden sm:inline"> · </span>
-              <span className="block sm:inline">{pageHeight >= PAGE_MAX_H ? 'pagina a ajuns la limită — adaugă o pagină nouă' : 'scrie spre jos și pagina se prelungește singură'}</span>
+              {infinite && (
+                <>
+                  <span className="hidden sm:inline"> · </span>
+                  <span className="block sm:inline">{pageHeight >= PAGE_MAX_H ? 'pagina a ajuns la limită — adaugă o pagină nouă' : 'scrie spre jos și pagina se prelungește singură'}</span>
+                </>
+              )}
             </p>
           </div>
         </main>
@@ -498,9 +508,11 @@ const NotebookPage: React.FC = () => {
                   <Button size="icon" variant="outline" aria-label="Mută jos" onClick={() => movePage(1)}><ChevronDown className="h-4 w-4" /></Button>
                   <Button size="icon" variant="outline" aria-label="Șterge pagina" onClick={deletePage} disabled={pages.length < 2}><Trash2 className="h-4 w-4" /></Button>
                 </div>
-                <Button size="sm" variant="outline" className="w-full gap-1" onClick={() => growFor(pageH(page) - 100)} disabled={pageH(page) >= PAGE_MAX_H}>
-                  <ChevronDown className="h-4 w-4" />Extinde pagina
-                </Button>
+                {infinite && (
+                  <Button size="sm" variant="outline" className="w-full gap-1" onClick={() => growFor(pageH(page) - 100)} disabled={pageH(page) >= PAGE_MAX_H}>
+                    <ChevronDown className="h-4 w-4" />Extinde pagina
+                  </Button>
+                )}
                 <div className="grid grid-cols-3 gap-2">
                   {pages.map((pg, i) => <PageThumb key={pg.id} page={pg} index={i} active={i === pi} onClick={() => { setPi(i); setSelected([]); }} />)}
                 </div>
